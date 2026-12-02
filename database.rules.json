@@ -1,0 +1,35 @@
+{
+  "rules": {
+    "config": {
+      ".read": false,
+      ".write": false
+    },
+    "teacherKeys": {
+      "$uid": {
+        ".read": false,
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.isString() && newData.val() === root.child('config').child('teacherPw').val()"
+      }
+    },
+    "rooms": {
+      "$room": {
+        ".read": "auth != null",
+        "hostUid": {
+          ".write": "auth != null && root.child('teacherKeys').child(auth.uid).val() === root.child('config').child('teacherPw').val() && (!data.exists() || data.val() === auth.uid)",
+          ".validate": "newData.val() === auth.uid"
+        },
+        "createdAt": {
+          ".write": "auth != null && root.child('rooms').child($room).child('hostUid').val() === auth.uid"
+        },
+        "state": {
+          ".write": "auth != null && root.child('rooms').child($room).child('hostUid').val() === auth.uid"
+        },
+        "actions": {
+          "$id": {
+            ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (!newData.exists() && root.child('rooms').child($room).child('hostUid').val() === auth.uid))"
+          }
+        }
+      }
+    }
+  }
+}
