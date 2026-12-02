@@ -71,8 +71,8 @@ test('확률 문제: 무작위 주머니 2만 개에서 정답이 직접 계산�
     const T = bagTotal(bag);
     assert.ok(q.den > 0 && q.num >= 0 && q.num <= q.den, q.text);
     assert.ok(!q.text.includes('undefined'), q.text);
-    if (q.kind === 'seq') assert.equal(q.den, T * (T - 1));
-    else assert.equal(q.den, T);
+    assert.ok(['single', 'or', 'not'].includes(q.kind), q.kind); // 연속 2회 문제는 출제하지 않음
+    assert.equal(q.den, T); // 분모는 항상 현재 주머니 속 보석 수
   }
 });
 

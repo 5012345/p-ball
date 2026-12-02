@@ -59,7 +59,7 @@ export interface Team {
   online: boolean;
 }
 
-export type QuizKind = 'single' | 'or' | 'not' | 'seq';
+export type QuizKind = 'single' | 'or' | 'not';
 /** 풀이 표시용: 문자열 또는 분수 */
 export type Token = string | { n: number; d: number };
 

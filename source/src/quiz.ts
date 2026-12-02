@@ -40,7 +40,8 @@ function pickWeighted<T>(items: [T, number][], rng: () => number): T {
 
 /**
  * 현재 주머니 상황으로 확률 문제를 만든다.
- * 1회차: 한 가지 / 또는 / 아닐 확률 위주, 2회차: 연속 2회(비복원) 문제 추가
+ * 문제 유형: 한 가지 / 또는 / 아닐 확률 (분모 = 현재 주머니 속 보석 수)
+ * 2회차는 '또는', '아닐 확률' 비중을 조금 높임
  */
 export function makeQuiz(bag: Counts, round: 1 | 2, rng: () => number): Quiz {
   const T = bagTotal(bag);
@@ -49,9 +50,8 @@ export function makeQuiz(bag: Counts, round: 1 | 2, rng: () => number): Quiz {
   let kinds: [QuizKind, number][] =
     round === 1
       ? [['single', 3], ['or', 2], ['not', 3]]
-      : [['single', 1], ['or', 2], ['not', 2], ['seq', 3]];
+      : [['single', 2], ['or', 3], ['not', 3]];
   if (avail.length < 2) kinds = kinds.filter(([k]) => k === 'single' || k === 'not');
-  if (T < 2) kinds = kinds.filter(([k]) => k !== 'seq');
   const kind = pickWeighted(kinds, rng);
 
   const pick = (exclude: Gem[] = [], preferMercury = false): Gem => {
@@ -95,21 +95,6 @@ export function makeQuiz(bag: Counts, round: 1 | 2, rng: () => number): Quiz {
         num: T - a,
         den: T,
         explain: [`1 − (${josa(nm(x), '이', '가')} 나올 확률) = 1 − `, { n: a, d: T }, ' = ', { n: T - a, d: T }],
-      };
-    }
-    case 'seq': {
-      const x = pick();
-      const y = pick([x]);
-      const a = bag[x];
-      const b = bag[y];
-      return {
-        kind,
-        text: `보석을 연속으로 2개 꺼낼 때 (꺼낸 보석은 다시 넣지 않음), 첫 번째는 ${nm(x)}, 두 번째는 ${josa(nm(y), '이', '가')} 나올 확률은?`,
-        num: a * b,
-        den: T * (T - 1),
-        explain: [
-          '첫 번째 ', { n: a, d: T }, ` × (남은 ${T - 1}개 중) 두 번째 `, { n: b, d: T - 1 }, ' = ', { n: a * b, d: T * (T - 1) },
-        ],
       };
     }
   }
