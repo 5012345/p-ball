@@ -20,6 +20,12 @@ const BASE = `http://127.0.0.1:${server.address().port}/index.html?local`; // �
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
 const ctx = await browser.newContext();
+// 오디오 감시: 페이지마다 AudioContext 생성 횟수 기록
+await ctx.addInitScript(() => {
+  const AC = window.AudioContext;
+  window.__acCount = 0;
+  window.AudioContext = class extends AC { constructor(...a) { super(...a); window.__acCount++; } };
+});
 const errors = [];
 const watch = (page, name) => {
   page.on('pageerror', (e) => errors.push(`[${name}] pageerror: ${e.message}`));
@@ -158,8 +164,19 @@ while (true) {
   await sleep(150);
 }
 
+const final0 = await state();
 await sleep(1200);
 await shot(host, '20-host-results');
+// ── 소리 검증: 교사 화면만 소리, 태블릿은 AudioContext 0개
+const hostAudio = await host.evaluate(() => ({ count: window.__acCount, log: [...(window.__gembagAudio || [])] }));
+const tabAudio = await Promise.all(tabs.map((t) => t.evaluate(() => window.__acCount)));
+console.log('교사 화면 소리 기록:', [...new Set(hostAudio.log)].join(', '));
+console.log('AudioContext 수 — 교사', hostAudio.count, '/ 태블릿', tabAudio.join(','));
+if (tabAudio.some((n) => n > 0)) throw new Error('태블릿에서 오디오가 만들어짐');
+for (const need of ['music', 'drumroll', 'tada', 'register']) if (!hostAudio.log.includes(need)) throw new Error(`교사 화면에서 ${need} 소리가 재생되지 않음`);
+const drums = hostAudio.log.filter((x) => x === 'drumroll').length;
+const reveals = hostAudio.log.filter((x) => ['tada', 'collapse', 'blocked'].includes(x)).length;
+console.log(`꺼내기 ${final0.timeline.length}회 · 두구두구 ${drums}회 · 공개음 ${reveals}회 · 수은 무너짐 ${hostAudio.log.filter((x) => x === 'collapse').length}회`);
 for (let i = 0; i < 3; i++) await shot(tabs[i], `21-tablet-result-${i + 1}`);
 const final = await state();
 console.log('진행 단계', steps, '| 꺼낸 횟수', final.timeline.length, '| 배지', final.teams.map((t) => `${t.name}:${t.badges.join(',')}`).join(' '));

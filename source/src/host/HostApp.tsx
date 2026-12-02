@@ -4,7 +4,7 @@ import {
   pearlBonus, ranking, resume, roundOf, setOnline, skip, startGame, stop, submitAnswer, teamScore, tick, type Rng,
 } from '../engine';
 import { qrSvg } from '../lib/qr';
-import { isMuted, setMuted, sfx } from '../sound';
+import { audio } from '../sound';
 import { connectHost, mode, verifyTeacher, type HostTransport } from '../transport';
 import {
   BADGES, COLLECTIBLES, GEM_INFO, GEM_ORDER, QUIZ_POINTS, teamColor,
@@ -93,6 +93,7 @@ function TeacherGate({ onOk }: { onOk: () => void }) {
 
 // ═════════════════════════ 교사 화면 컨트롤러 ═════════════════════════
 function HostMain() {
+  useEffect(() => audio.enable(), []); // 소리는 교사 화면에서만
   const [g, setG] = useState<GameState | null>(null);
   const ref = useRef<GameState | null>(null);
   const tp = useRef<HostTransport | null>(null);
@@ -249,40 +250,61 @@ const submitAnswerSafe = (s: GameState, n: number, d: number, now: number) =>
   Number.isFinite(n) && Number.isFinite(d) ? submitAnswer(s, Math.floor(n), Math.floor(d), now) : s;
 const greedSafe = (s: GameState, from: number, now: number) => greed(s, from, now);
 
-// ═════════════════════════ 효과음 ═════════════════════════
+// ═════════════════════════ 소리 (교사 화면 전용) ═════════════════════════
+/** 보석이 화면에 나타나는 시점(CSS 연출의 gemPop 지연 0.7초와 맞춤) */
+const REVEAL_AT = 720;
+
 function useHostSounds(g: GameState | null) {
-  const last = useRef({ seq: 0, phase: '', badges: 0, greed: 0 });
+  const last = useRef({ seq: -1, phase: '', badges: -1, greed: 0 });
   useEffect(() => {
     if (!g) return;
     const L = last.current;
-    const timers: number[] = [];
-    const later = (ms: number, f: () => void) => timers.push(window.setTimeout(f, ms));
-    const reveal = Math.min(700, g.settings.revealMs * 0.47);
-    if (g.lastDraw && g.lastDraw.seq !== L.seq) {
-      const ld = g.lastDraw;
-      sfx.shake();
-      later(reveal, () => {
-        if (ld.kind === 'bust') sfx.bust();
-        else if (ld.kind === 'blocked') sfx.blocked();
-        else sfx.gem(ld.gem);
+    const first = L.seq === -1; // 이어하기로 열었을 때 지난 소리를 다시 내지 않음
+    const later = (ms: number, f: () => void) => window.setTimeout(f, ms);
+    const ld = g.lastDraw;
+    if (!first && ld && ld.seq !== L.seq) {
+      // 꺼내기: 주머니가 흔들리는 동안 두구두구 → 정체 공개
+      audio.duck();
+      audio.play('drumroll');
+      later(REVEAL_AT, () => {
+        if (ld.kind === 'bust') audio.play('collapse');
+        else if (ld.kind === 'blocked') audio.play('blocked');
+        else audio.play('tada', ld.gem);
       });
-      if (ld.kind === 'ruby') later(reveal + 250, sfx.ruby);
-      if (ld.kind === 'shieldOn') later(reveal + 250, sfx.shield);
-      if (ld.kind === 'combo') later(reveal + 250, sfx.combo);
+      if (ld.kind === 'ruby') later(REVEAL_AT + 650, () => audio.play('ruby'));
+      if (ld.kind === 'shieldOn') later(REVEAL_AT + 650, () => audio.play('shieldOn'));
+      if (ld.kind === 'combo') {
+        later(REVEAL_AT + 600, () => audio.play('combo'));
+        later(REVEAL_AT + 1100, () => audio.play('register'));
+      }
     }
-    if (g.phase !== L.phase) {
-      if (g.phase === 'quizReveal') (g.turn?.quizResult?.correct ? sfx.correct : sfx.wrong)();
-      if (g.phase === 'turnEnd' && g.turn?.outcome?.type === 'bank') sfx.vault();
-      if (g.phase === 'finished') sfx.fanfare();
+    if (!first && g.phase !== L.phase) {
+      if (g.phase === 'quizReveal') audio.play(g.turn?.quizResult?.correct ? 'correct' : 'wrong');
+      // 멈추기로 보관: 금전등록기 '철컥 띠링' (사파이어 콤보는 위에서 공개 뒤에 재생)
+      if (g.phase === 'turnEnd' && g.turn?.outcome?.type === 'bank') audio.play('register');
+      if (g.phase === 'finished') audio.play('fanfare');
     }
     const greedNow = g.turn?.greedNow.length ?? 0;
-    if (greedNow > L.greed) sfx.greed();
-    if (g.badgeFeed.length && g.badgeFeed[g.badgeFeed.length - 1].at > 0 && g.badgeFeed.length !== L.badges) {
-      later(g.settings.revealMs, () => sfx.badge());
-    }
-    last.current = { seq: g.lastDraw?.seq ?? L.seq, phase: g.phase, badges: g.badgeFeed.length, greed: greedNow };
-    return () => undefined;
+    if (!first && greedNow > L.greed) audio.play('greed');
+    if (!first && g.badgeFeed.length > L.badges && g.badgeFeed.length > 0) later(g.settings.revealMs + 300, () => audio.play('badge'));
+    last.current = { seq: ld?.seq ?? 0, phase: g.phase, badges: g.badgeFeed.length, greed: greedNow };
   }, [g?.v]);
+}
+
+/** 배경음·효과음 켜기/끄기 */
+function SoundToggles({ small = true }: { small?: boolean }) {
+  const [, force] = useState(0);
+  const cls = `btn ${small ? 'btn-sm' : ''}`;
+  return (
+    <>
+      <button className={`${cls} ${audio.musicOn ? '' : 'off'}`} onClick={() => { audio.setMusic(!audio.musicOn); force((x) => x + 1); }}>
+        {audio.musicOn ? '🎵 배경음 켜짐' : '🎵 배경음 꺼짐'}
+      </button>
+      <button className={`${cls} ${audio.sfxOn ? '' : 'off'}`} onClick={() => { audio.setSfx(!audio.sfxOn); force((x) => x + 1); }}>
+        {audio.sfxOn ? '🔊 효과음 켜짐' : '🔇 효과음 꺼짐'}
+      </button>
+    </>
+  );
 }
 
 // ═════════════════════════ 1. 설정 화면 ═════════════════════════
@@ -423,6 +445,10 @@ function Lobby({ s, onStart, onBack }: { s: GameState; onStart: () => void; onBa
           ))}
         </div>
         <p className="hint">접속하지 않은 모둠도 시작할 수 있어요. 그 모둠의 차례는 선생님이 대리로 진행하면 됩니다.</p>
+        <div className="lobby-sound">
+          <span className="hint">소리는 전자칠판에서만 나옵니다</span>
+          <SoundToggles />
+        </div>
         <div className="lobby-actions">
           <button className="btn btn-ghost" onClick={onBack}>
             ← 설정으로
@@ -644,7 +670,6 @@ function BadgeToasts({ s, now }: { s: GameState; now: number }) {
 }
 
 function Controls({ s, now, apply }: { s: GameState; now: number; apply: (fn: (x: GameState) => GameState) => void }) {
-  const [muted, setM] = useState(isMuted());
   const [confirmEnd, setConfirmEnd] = useState(false);
   useEffect(() => {
     if (!confirmEnd) return;
@@ -681,9 +706,7 @@ function Controls({ s, now, apply }: { s: GameState; now: number; apply: (fn: (x
         ⏭ 넘기기
       </button>
       <span className="ctl-sep" />
-      <button className="btn btn-sm" onClick={() => { setMuted(!muted); setM(!muted); }}>
-        {muted ? '🔇 소리 꺼짐' : '🔊 소리 켜짐'}
-      </button>
+      <SoundToggles />
       <button className="btn btn-sm" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())}>
         ⛶ 전체화면
       </button>

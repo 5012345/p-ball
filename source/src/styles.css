@@ -536,3 +536,8 @@ select, input { font: inherit; color: var(--text); background: var(--bg); border
 .gate-card { display: flex; flex-direction: column; align-items: center; gap: 12px; min-width: min(420px, 92vw); text-align: center; }
 .gate-lock { font-size: 3.4rem; }
 .gate-card input { font-size: 2rem; text-align: center; letter-spacing: 0.4em; width: 240px; }
+
+/* 소리 버튼 */
+.btn.off { opacity: 0.6; border-style: dashed; }
+.lobby-sound { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px; }
+.lobby-sound .hint { margin-right: auto; }
