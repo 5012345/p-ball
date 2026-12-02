@@ -8,14 +8,14 @@
       "$uid": {
         ".read": false,
         ".write": "auth != null && auth.uid === $uid",
-        ".validate": "newData.isString() && newData.val() === root.child('config').child('teacherPw').val()"
+        ".validate": "(newData.isString() || newData.isNumber()) && root.child('config').child('teacherPw').exists() && newData.val() === root.child('config').child('teacherPw').val()"
       }
     },
     "rooms": {
       "$room": {
         ".read": "auth != null",
         "hostUid": {
-          ".write": "auth != null && root.child('teacherKeys').child(auth.uid).val() === root.child('config').child('teacherPw').val() && (!data.exists() || data.val() === auth.uid)",
+          ".write": "auth != null && root.child('config').child('teacherPw').exists() && root.child('teacherKeys').child(auth.uid).exists() && root.child('teacherKeys').child(auth.uid).val() === root.child('config').child('teacherPw').val() && (!data.exists() || data.val() === auth.uid)",
           ".validate": "newData.val() === auth.uid"
         },
         "createdAt": {

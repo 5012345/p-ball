@@ -206,7 +206,14 @@ export async function verifyTeacher(pw: string): Promise<'ok' | 'wrong' | 'error
   if (mode() === 'local') return 'ok';
   try {
     const { db, d, uid } = await firebase();
-    await db.set(db.ref(d, `teacherKeys/${uid}`), pw);
+    const key = db.ref(d, `teacherKeys/${uid}`);
+    try {
+      await db.set(key, pw);
+    } catch (e) {
+      // 콘솔에서 비밀번호를 '숫자'로 저장한 경우도 인식
+      if (!/^\d{1,15}$/.test(pw)) throw e;
+      await db.set(key, Number(pw));
+    }
     return 'ok';
   } catch (e) {
     const msg = String((e as { code?: string; message?: string })?.code ?? (e as Error)?.message ?? e);
