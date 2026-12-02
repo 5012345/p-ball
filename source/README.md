@@ -1,5 +1,11 @@
 # 💎 보석 주머니 — 확률 문제 모둠 대전
 
+> **실행 주소**: 전자칠판 `https://5012345.github.io/p-ball/#/host` · 태블릿은 교사 화면의 QR로 접속
+>
+> 저장소 구성: 맨 위 파일들 = GitHub Pages가 바로 실행하는 빌드 결과 / `source/` = 원본 코드(수정 후 `source`에서 `node build.mjs --keep-config`로 다시 빌드해 `dist/` 내용을 맨 위로 복사)
+>
+> Firebase 프로젝트: `p-ball-8c082` (익명 로그인, Realtime Database 싱가포르) · 교사 비밀번호는 DB의 `config/teacherPw`에만 저장
+
 중학교 2학년 확률 수업용 웹 게임입니다. 전자칠판에 중계 화면을 띄우고, 모둠 태블릿(2~15대)이 QR로 접속해 진행합니다.
 
 ## 바로 올려서 쓰기 (GitHub Pages)

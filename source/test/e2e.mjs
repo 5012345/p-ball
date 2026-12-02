@@ -16,7 +16,7 @@ const server = http.createServer((req, res) => {
   res.end(readFileSync(p));
 });
 await new Promise((r) => server.listen(0, r));
-const BASE = `http://127.0.0.1:${server.address().port}/index.html`;
+const BASE = `http://127.0.0.1:${server.address().port}/index.html?local`; // 테스트는 로컬 모드
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=no-user-gesture-required'] });
 const ctx = await browser.newContext();
