@@ -98,6 +98,31 @@ function brass(o: Out, at: number, freqs: number[], dur: number, gain: number) {
   }
 }
 
+/** 셰이커(아주 작은 '츳') — 선형 엔벨로프와 짧은 전용 잡음으로 튀는 소리 없이 */
+const shakerCache = new WeakMap<Ctx, AudioBuffer>();
+function shaker(o: Out, at: number, gain: number) {
+  let buf = shakerCache.get(o.a);
+  if (!buf) {
+    const len = Math.floor(o.a.sampleRate * 0.06);
+    buf = o.a.createBuffer(1, len, o.a.sampleRate);
+    const d = buf.getChannelData(0);
+    let prev = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      d[i] = (w - prev) * 0.5 * Math.pow(1 - i / len, 2); // 고음 위주 잡음, 끝으로 갈수록 사라짐
+      prev = w;
+    }
+    shakerCache.set(o.a, buf);
+  }
+  const t = o.t + at;
+  const src = o.a.createBufferSource();
+  src.buffer = buf;
+  const g = o.a.createGain();
+  g.gain.value = gain;
+  src.connect(g).connect(o.dest);
+  src.start(t);
+}
+
 /** 북(탐탐) 한 번 */
 function tom(o: Out, at: number, freq: number, gain: number) {
   tone(o, at, freq * 1.7, 0.2, gain, { to: freq });
@@ -189,8 +214,8 @@ export type SfxName = keyof typeof SFX;
 
 // ───────────────────────── 배경음 ─────────────────────────
 /**
- * 조용한 사색형 앰비언트: 느린 화음 패드 + 낮은 베이스 + 띄엄띄엄 울리는 첼레스타 음 (A단조 펜타토닉)
- * 템포 64, 마디마다 화음이 천천히 바뀜. 반복감이 적도록 멜로디는 매번 새로 생성.
+ * 조용하지만 경쾌한 사색형 음악: 화음 패드 + 박자마다 튕기는 베이스 + 엇박 셰이커 + 첼레스타 멜로디 (A단조 펜타토닉)
+ * 템포 96, 마디마다 화음이 바뀜. 반복감이 적도록 멜로디는 매번 새로 생성.
  */
 const CHORDS = [
   { bass: 45, pad: [57, 60, 64, 71] }, // Am9
@@ -203,7 +228,8 @@ const CHORDS = [
   { bass: 40, pad: [52, 55, 59, 64] }, // Em
 ];
 const MELODY = [69, 72, 74, 76, 79, 81, 84, 86];
-const BEAT = 60 / 64;
+const TEMPO = 96;
+const BEAT = 60 / TEMPO;
 const BAR = BEAT * 4;
 
 export class AmbientMusic {
@@ -217,10 +243,10 @@ export class AmbientMusic {
   private scheduleBar(t: number) {
     const ch = CHORDS[this.bar % CHORDS.length];
     const o: Out = { a: this.a, dest: this.out, t };
-    // 패드: 천천히 부풀었다 사라지는 화음
+    // 패드: 부드럽게 깔리는 화음
     const lp = this.a.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 950;
+    lp.frequency.value = 1000;
     lp.connect(this.out);
     for (const n of ch.pad) {
       for (const [type, det] of [['triangle', -6], ['sine', 6]] as [OscillatorType, number][]) {
@@ -230,24 +256,31 @@ export class AmbientMusic {
         osc.frequency.value = midi(n);
         osc.detune.value = det;
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(0.016, t + 1.3);
-        g.gain.setValueAtTime(0.016, t + BAR - 0.4);
-        g.gain.linearRampToValueAtTime(0.0001, t + BAR + 1.4);
+        g.gain.linearRampToValueAtTime(0.012, t + 0.35);
+        g.gain.setValueAtTime(0.012, t + BAR - 0.2);
+        g.gain.linearRampToValueAtTime(0.0001, t + BAR + 0.6);
         osc.connect(g).connect(lp);
         osc.start(t);
-        osc.stop(t + BAR + 1.5);
+        osc.stop(t + BAR + 0.7);
       }
     }
-    // 베이스
-    tone(o, 0, midi(ch.bass), BAR + 0.6, 0.05, { attack: 0.4 });
-    // 첼레스타: 8분음표 자리마다 일정 확률로, 이전 음 근처로 걸어가듯
+    // 베이스: 박자마다 짧게 튕김 (1·3박은 근음, 2·4박은 5도/옥타브)
+    const bassPattern = [0, 7, 12, 7];
+    for (let b = 0; b < 4; b++) {
+      tone(o, b * BEAT, midi(ch.bass + bassPattern[b]), BEAT * 0.8, b === 0 ? 0.07 : 0.05, { attack: 0.01 });
+    }
+    // 셰이커: 엇박에 아주 작게
     for (let k = 0; k < 8; k++) {
-      if (Math.random() > (k % 2 ? 0.22 : 0.38)) continue;
+      shaker(o, k * (BEAT / 2), k % 2 ? 0.05 : 0.02);
+    }
+    // 첼레스타: 8분음표 자리마다, 이전 음 근처로 걸어가듯
+    for (let k = 0; k < 8; k++) {
+      if (Math.random() > (k % 2 ? 0.4 : 0.65)) continue;
       this.note = Math.max(0, Math.min(MELODY.length - 1, this.note + Math.floor(Math.random() * 5) - 2));
       const f = midi(MELODY[this.note]);
-      const at = k * (BEAT / 2) + (Math.random() - 0.5) * 0.03;
-      tone(o, at, f, 1.6, 0.03);
-      tone(o, at, f * 2, 0.5, 0.008, { type: 'triangle' });
+      const at = k * (BEAT / 2);
+      tone(o, at, f, 0.9, 0.03);
+      tone(o, at, f * 2, 0.3, 0.008, { type: 'triangle' });
     }
     this.bar++;
   }
